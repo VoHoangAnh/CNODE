@@ -38,7 +38,8 @@ arbitrary future times.
 ```bash
 git clone <this-repo> && cd cnode-pd
 pip install -e ".[dev]"          # add ".[vertex]" for vertex-wise features (nibabel)
-pytest                            # 8 tests, ~10 s on CPU
+pip install -e ".[viz]" nilearn   # 3D brain visualisation (nilearn supplies fsaverage5 offline)
+pytest                            # 13 tests, ~10 s on CPU
 ```
 
 Python ≥ 3.9, PyTorch ≥ 2.1, `torchdiffeq`.
@@ -160,6 +161,50 @@ through a bottleneck from ~115 training subjects and overfits. The paper's Table
 (e.g. CNODE MSE 0.0258) are on its own PPMI feature scaling, which is not reported, and are
 not comparable to the numbers above.
 
+## Visualising forecasts on the brain
+
+CNODE predicts 68 regional thickness values as a *continuous* function of time, so the
+forecast can be painted on a cortical surface and played forward like a film.
+`cnode.viz` maps each Desikan–Killiany region to its vertices on fsaverage5 (or on a
+subject's own FreeSurfer surfaces) and renders it in 3D.
+
+```bash
+# 1. continuous forecasts (mm) for the held-out subjects of one CV fold
+cnode viz export --checkpoint runs/table1/checkpoints/cnode_fold0.pt \
+                 --data data/ppmi_cohort --out viz/forecasts.json --extra-years 2
+
+# 2. interactive viewer: a single HTML file (add --inline-js to open it offline)
+cnode viz html --forecasts viz/forecasts.json --out viz/brain.html
+
+# 3. static figure for a paper: rows = horizons, columns = 4 standard views
+cnode viz figure --forecasts viz/forecasts.json --out viz/atrophy.png --years 1 2 3 --measure change
+```
+
+What the viewer shows:
+
+* **Measures:** forecast thickness (mm), change from baseline (mm or %), and the absolute
+  forecast error at the held-out scan.
+* **Time slider and play button:** scrubs the ODE trajectory from baseline past the last scan.
+  The panel says when the forecast is pure extrapolation and shows the aligned disease time
+  `t̃ = τ + γ·t` together with the subject's `τ` and `γ`.
+* **Simulated atrophy:** moves the pial surface along its normals by the predicted thickness
+  change, exaggerated ×0–40, with Laplacian smoothing across region borders. Real changes are
+  only about 0.01–0.05 mm per year, so at true scale nothing would be visible. This is an
+  illustration, not a morphometric simulation.
+* **Inflated or pial surface**, six camera presets, and orbit/zoom with the mouse.
+* **Click a region** to plot its trajectory against the observed scans (filled = model
+  input, hollow = held-out target).
+* **Three populations:** each held-out subject, the cohort mean against years since
+  baseline, and the cohort mean binned by *aligned disease time*. The last one is the
+  population disease course that the alignment module learned, and it is specific to CNODE.
+
+Surfaces: the fsaverage5 meshes come from nilearn or `$FREESURFER_HOME/subjects/fsaverage5`.
+The per-vertex DK labels ship in `cnode/viz/assets/` and are derived from the ENIGMA
+Toolbox (BSD-3; see `cnode/viz/assets/NOTICE`). Pass `--fs-subject <recon dir>` to draw
+on a participant's own anatomy (`surf/?h.pial`, `label/?h.aparc.annot`). Native meshes
+have about 130k vertices per hemisphere, so the HTML grows to tens of MB. Models trained
+on vertex-wise features (`feature_type: vertex`) are drawn per vertex automatically.
+
 ## Implementation notes and deviations
 
 The paper leaves several details open. Choices made here:
@@ -198,6 +243,10 @@ cnode/
   models/cnode.py      CNODE (Eqs. 1-12)
   models/losses.py     MSE, KL, metadata-weighted InfoNCE
   models/baselines.py  RNN/LSTM/GRU/Transformer, persistence
+  viz/surface.py       fsaverage5 / native FreeSurfer meshes with DK vertex labels
+  viz/forecast.py      continuous forecasts (mm) from a checkpoint, cohort summaries
+  viz/html.py          interactive 3D viewer (templates/viewer.html)
+  viz/static.py        matplotlib-only multi-view figures
   train.py             training, early stopping, cross-validation
   metrics.py           MSE / RMSE / R²
   cli.py               `cnode` command

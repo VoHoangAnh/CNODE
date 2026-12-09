@@ -4,4 +4,5 @@ numpy>=1.24
 pandas>=2.0
 scikit-learn>=1.3
 pyyaml>=6.0
-nibabel>=5.0   # optional: only for vertex-wise features
+nibabel>=5.0      # optional: vertex-wise features, brain surfaces (cnode.viz)
+matplotlib>=3.7   # optional: static brain figures (cnode.viz)
