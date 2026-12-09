@@ -142,7 +142,11 @@ def run_cv(data_dir: str, out_dir: str, model_names: List[str], cfg: Dict) -> pd
                 ck.mkdir(exist_ok=True)
                 torch.save({"model": name, "state_dict": model.state_dict(), "config": cfg,
                             "normalizer": norm.__dict__, "feature_names": feat_names,
-                            "volume_names": vol_names}, ck / f"{name}_fold{fold}.pt")
+                            "volume_names": vol_names, "n_forecast": nf,
+                            # Held-out subjects of this fold, so forecasts can be visualised
+                            # on data the model has never seen (see cnode.viz).
+                            "test_subjects": [subjects[i].sid for i in te_idx]},
+                           ck / f"{name}_fold{fold}.pt")
             pd.DataFrame(info["history"]).to_csv(out_dir / f"history_{name}_fold{fold}.csv", index=False)
 
     per_fold = pd.DataFrame(rows)

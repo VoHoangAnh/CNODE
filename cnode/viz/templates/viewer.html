@@ -1,0 +1,439 @@
+<title>__TITLE__</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a radiology-style reading tool for model forecasts
+   IDEA a surface viewer from neuroimaging software: the cortex is the canvas, time is a scrubber
+   PICTURE both hemispheres in 3D, coloured by forecast thickness, with the pial surface optionally displaced
+   COLOUR white / near-black ground, graphite ink, coral for thinning, cobalt for thickening
+   TYPE IBM Plex Sans throughout, weight contrast only
+   LAYOUT laptop: brain 2/3 left, control + region chart column right; phone: title, brain, controls, chart */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1015);--ink:light-dark(#151a21,#e8ebef);--mut:light-dark(#5b6470,#9aa3ae);--line:light-dark(#dfe3e8,#262c35);--panel:light-dark(#f4f6f8,#151a21);--thin:#e0452b;--thick:#2f6fd6;--brainbg:light-dark(#ffffff,#0d1015)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.wrap{padding-left:max(3vw,16px,env(safe-area-inset-left,0px));padding-right:max(3vw,16px,env(safe-area-inset-right,0px));padding-block:20px 28px;max-width:1500px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 24px;margin-bottom:14px}
+h1{font-size:clamp(24px,3vw,34px);line-height:1.08;letter-spacing:-.02em;margin:0;font-weight:600}
+.note{color:var(--mut);font-size:13px;margin:4px 0 0}
+.pick{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+label{font-size:13px;color:var(--mut)}
+select,button{font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:6px 10px}
+select{min-width:14em}
+button{cursor:pointer}
+button:hover{border-color:var(--mut)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--thick);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
+.stage{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--brainbg)}
+@media(min-width:981px){.stage{position:sticky;top:12px}}
+#brain{height:min(64vh,600px);min-height:320px;position:relative}
+#brain .wait{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut)}
+.readout{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;padding:10px 14px;border-top:1px solid var(--line);font-size:14px}
+.readout b{font-weight:600}
+.cbar{display:grid;grid-template-columns:auto minmax(120px,280px) auto;gap:8px;align-items:center;font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
+.cbar i{display:block;height:10px;border-radius:5px}
+.views{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;border-top:1px solid var(--line)}
+.views button{min-height:34px;font-size:13px;padding:4px 10px}
+aside{display:grid;gap:14px}
+.box{background:var(--panel);border-radius:12px;padding:14px}
+.box h2{font-size:15px;margin:0 0 10px;font-weight:600}
+.row{display:grid;gap:6px;margin-bottom:12px}
+.row:last-child{margin-bottom:0}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{flex:1 1 auto;min-height:36px;font-size:13px}
+.time{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:center}
+.time button{min-height:44px;padding:0;font-size:16px}
+input[type=range]{width:100%;accent-color:var(--ink);height:28px}
+.tval{font-variant-numeric:tabular-nums;font-size:22px;font-weight:600;letter-spacing:-.01em}
+.tval small{font-size:13px;color:var(--mut);font-weight:400;margin-left:6px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:14px}
+dt{color:var(--mut)}
+dd{margin:0;font-variant-numeric:tabular-nums;text-align:right}
+#chart{height:240px}
+.hint{font-size:13px;color:var(--mut);margin:6px 0 0}
+@media(max-width:980px){.main{grid-template-columns:minmax(0,1fr)}aside{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}}
+@media(max-width:600px){#brain{height:520px}select{min-width:0;width:100%}.pick{width:100%}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1 id="title">__TITLE__</h1>
+      <p class="note" id="note"></p>
+    </div>
+    <div class="pick">
+      <label for="entry">Show</label>
+      <select id="entry"></select>
+    </div>
+  </header>
+
+  <div class="main">
+    <section class="stage" aria-label="3D cortical surface">
+      <div id="brain"><div class="wait">Loading the 3D viewer…</div></div>
+      <div class="readout">
+        <span id="hover">Hover a region to read its value; click to plot its trajectory.</span>
+        <div class="cbar"><span id="cmin"></span><i id="cgrad"></i><span id="cmax"></span></div>
+      </div>
+      <div class="views" id="views"></div>
+    </section>
+
+    <aside>
+      <div class="box">
+        <h2>Time</h2>
+        <div class="tval" id="tval"></div>
+        <div class="time">
+          <button id="play" aria-label="Play">▶</button>
+          <input id="t" type="range" min="0" max="1" step="1" value="0" aria-label="Time">
+        </div>
+        <p class="hint" id="thint"></p>
+      </div>
+      <div class="box">
+        <h2>Display</h2>
+        <div class="row"><label>Measure</label><div class="seg" id="measure"></div></div>
+        <div class="row"><label>Surface</label><div class="seg" id="surface"></div></div>
+        <div class="row">
+          <label for="k">Simulated atrophy: pial surface moved by the predicted change × <b id="kval">0</b></label>
+          <input id="k" type="range" min="0" max="40" step="1" value="0">
+        </div>
+      </div>
+      <div class="box">
+        <h2 id="rtitle">Region trajectory</h2>
+        <div id="chart"></div>
+        <dl id="facts"></dl>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script type="application/json" id="payload">__PAYLOAD__</script>
+__PLOTLY__
+<script>
+{
+const P = JSON.parse(document.getElementById('payload').textContent);
+const $ = id => document.getElementById(id);
+// Resolve CSS custom properties (which may use light-dark()) to concrete rgb() strings for Plotly.
+const probe = document.createElement('span'); probe.hidden = true; document.body.appendChild(probe);
+const css = n => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color; };
+
+function dec(s, T) {
+  const bin = atob(s), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new T(u.buffer);
+}
+const DT = {float32: Float32Array, int16: Int16Array, int32: Int32Array, uint16: Uint16Array, uint32: Uint32Array};
+
+// ---- mesh -----------------------------------------------------------------
+const H = ['lh', 'rh'].map(h => {
+  const m = P.mesh[h];
+  const faces = dec(m.faces, DT[m.faces_dtype]);
+  const nf = faces.length / 3, I = new Int32Array(nf), J = new Int32Array(nf), K = new Int32Array(nf);
+  for (let f = 0; f < nf; f++) { I[f] = faces[3 * f]; J[f] = faces[3 * f + 1]; K[f] = faces[3 * f + 2]; }
+  const surf = {};
+  for (const [name, b] of Object.entries(m.coords)) surf[name] = dec(b, Float32Array);
+  const sulc = m.sulc ? dec(m.sulc, Float32Array) : null;
+  let shade = null;
+  if (sulc) { // map sulcal depth to [0,1] for subtle fold shading
+    const s = Array.from(sulc).sort((a, b) => a - b), lo = s[Math.floor(.02 * s.length)], hi = s[Math.floor(.98 * s.length)];
+    shade = Float32Array.from(sulc, v => Math.min(1, Math.max(0, (v - lo) / (hi - lo))));
+  }
+  // Vertex adjacency (CSR) used to smooth displacement across region borders.
+  const deg = new Int32Array(m.nv + 1);
+  for (let t = 0; t < faces.length; t++) deg[faces[t] + 1] += 2;
+  for (let v = 0; v < m.nv; v++) deg[v + 1] += deg[v];
+  const nb = new Int32Array(deg[m.nv]), fill = deg.slice(0, m.nv);
+  for (let t = 0; t < faces.length; t += 3) for (let q = 0; q < 3; q++) {
+    const a = faces[t + q], b = faces[t + (q + 1) % 3]; nb[fill[a]++] = b; nb[fill[b]++] = a;
+  }
+  return {name: h, nv: m.nv, faces, I, J, K, surf, adj: {ptr: deg, nb}, labels: dec(m.labels, Int16Array), shade, normals: {}};
+});
+
+function normals(h, sname) {
+  if (h.normals[sname]) return h.normals[sname];
+  const c = h.surf[sname], n = new Float32Array(c.length), f = h.faces;
+  for (let t = 0; t < f.length; t += 3) {
+    const a = 3 * f[t], b = 3 * f[t + 1], d = 3 * f[t + 2];
+    const ux = c[b] - c[a], uy = c[b + 1] - c[a + 1], uz = c[b + 2] - c[a + 2];
+    const vx = c[d] - c[a], vy = c[d + 1] - c[a + 1], vz = c[d + 2] - c[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    for (const p of [a, b, d]) { n[p] += nx; n[p + 1] += ny; n[p + 2] += nz; }
+  }
+  let cx = 0, cy = 0, cz = 0;
+  for (let i = 0; i < c.length; i += 3) { cx += c[i]; cy += c[i + 1]; cz += c[i + 2]; }
+  cx /= h.nv; cy /= h.nv; cz /= h.nv;
+  let sgn = 0;
+  for (let i = 0; i < n.length; i += 3) {
+    const l = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1;
+    n[i] /= l; n[i + 1] /= l; n[i + 2] /= l;
+    sgn += n[i] * (c[i] - cx) + n[i + 1] * (c[i + 1] - cy) + n[i + 2] * (c[i + 2] - cz);
+  }
+  if (sgn < 0) for (let i = 0; i < n.length; i++) n[i] = -n[i];   // make normals point outward
+  return (h.normals[sname] = n);
+}
+
+// ---- colour maps ------------------------------------------------------------
+const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
+const SEQ = ['#fde9c9', '#f7b267', '#e0452b', '#8f1d2c', '#3b0f2b'].map(hex);  // thin -> dark = low thickness
+const ERR = ['#f3f4f6', '#c7d2fe', '#6366f1', '#3730a3', '#1e1b4b'].map(hex);
+const DIV = ['#8f1d2c', '#e0452b', '#f4a582', '#e9ebee', '#92c5de', '#2f6fd6', '#123d82'].map(hex);
+function ramp(stops, x) {
+  x = Math.min(1, Math.max(0, x)) * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(x)), f = x - i, a = stops[i], b = stops[i + 1];
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+}
+
+// ---- entries and measures --------------------------------------------------
+const E = P.entries, D = P.region_names.length;
+const MEASURES = [
+  {id: 'thick', label: 'Thickness', unit: P.units, map: SEQ, reverse: true},
+  {id: 'dmm', label: 'Change', unit: P.units, map: DIV, div: true},
+  {id: 'dpct', label: 'Change %', unit: '%', map: DIV, div: true},
+  {id: 'err', label: 'Forecast error', unit: P.units, map: ERR, static: true},
+];
+const state = {e: 0, t: 0, m: 'dmm', s: P.mesh.surfaces[0], k: 0, region: null};
+
+function values(e, t, m) {
+  const x = e.traj[t], x0 = e.traj[0], out = new Float32Array(D);
+  for (let r = 0; r < D; r++) {
+    out[r] = m === 'thick' ? x[r] : m === 'dmm' ? x[r] - x0[r] : m === 'dpct' ? 100 * (x[r] / x0[r] - 1)
+      : (e.err ? e.err[r] : NaN);
+  }
+  return out;
+}
+// Fixed colour limits per measure (2nd-98th percentile over every entry and time) so frames compare.
+const LIM = {};
+for (const m of MEASURES) {
+  const all = [];
+  for (const e of E) for (let t = 0; t < e.traj.length; t += m.static ? e.traj.length : 1) {
+    const v = values(e, t, m.id); for (let r = 0; r < D; r++) if (isFinite(v[r])) all.push(v[r]);
+  }
+  all.sort((a, b) => a - b);
+  const q = p => all.length ? all[Math.floor(p * (all.length - 1))] : 0;
+  if (m.div) { const a = Math.max(Math.abs(q(.02)), Math.abs(q(.98))) || 1; LIM[m.id] = [-a, a]; }
+  else LIM[m.id] = [q(.02), q(.98) > q(.02) ? q(.98) : q(.02) + 1];
+}
+const fmt = (v, u) => !isFinite(v) ? '–' : (Math.abs(v) < 10 ? v.toFixed(u === '%' ? 1 : 2) : v.toFixed(1)) + (u === '%' ? '%' : ' ' + u);
+
+function colours(h, vals, m) {
+  const meas = MEASURES.find(x => x.id === m), [lo, hi] = LIM[m], out = new Array(h.nv);
+  for (let i = 0; i < h.nv; i++) {
+    const r = P.mapping === 'vertex' ? i + (h.name === 'rh' ? H[0].nv : 0) : h.labels[i];
+    const v = r >= 0 ? vals[r] : NaN, sh = h.shade ? h.shade[i] : .5;
+    let c;
+    if (r < 0 || !isFinite(v)) { const g = 150 - 50 * sh; c = [g, g, g + 4]; }
+    else {
+      let x = (v - lo) / (hi - lo); if (meas.reverse) x = 1 - x;
+      c = ramp(meas.map, x);
+      const d = 1 - .22 * sh;   // deeper sulci slightly darker
+      c = [c[0] * d, c[1] * d, c[2] * d];
+    }
+    out[i] = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+  }
+  return out;
+}
+
+function coords(h, e) {
+  const base = h.surf[state.s];
+  if (!state.k) return base;
+  const n = normals(h, state.s), x = e.traj[state.t], x0 = e.traj[0], out = new Float32Array(base.length);
+  let d = new Float32Array(h.nv), tmp = new Float32Array(h.nv);
+  for (let i = 0; i < h.nv; i++) {
+    const r = P.mapping === 'vertex' ? i + (h.name === 'rh' ? H[0].nv : 0) : h.labels[i];
+    d[i] = r >= 0 ? (x[r] - x0[r]) * state.k : 0;
+  }
+  // A few Laplacian smoothing passes turn region-wise steps into a continuous displacement field.
+  const {ptr, nb} = h.adj;
+  for (let it = 0; it < 8; it++) {
+    for (let i = 0; i < h.nv; i++) { let s = d[i]; for (let q = ptr[i]; q < ptr[i + 1]; q++) s += d[nb[q]]; tmp[i] = s / (1 + ptr[i + 1] - ptr[i]); }
+    [d, tmp] = [tmp, d];
+  }
+  for (let i = 0; i < h.nv; i++) {
+    out[3 * i] = base[3 * i] + n[3 * i] * d[i]; out[3 * i + 1] = base[3 * i + 1] + n[3 * i + 1] * d[i]; out[3 * i + 2] = base[3 * i + 2] + n[3 * i + 2] * d[i];
+  }
+  return out;
+}
+const split = c => { const n = c.length / 3, x = new Float32Array(n), y = new Float32Array(n), z = new Float32Array(n);
+  for (let i = 0; i < n; i++) { x[i] = c[3 * i]; y[i] = c[3 * i + 1]; z[i] = c[3 * i + 2]; } return [x, y, z]; };
+
+// ---- 3D figure ---------------------------------------------------------------
+const brain = $('brain');
+const CAM = {
+  Lateral: [[-1, 0, 0], [1, 0, 0]], Medial: [[1, 0, 0], [-1, 0, 0]],
+  Dorsal: [[0, 0, 1], [0, 0, 1]], Ventral: [[0, 0, -1], [0, 0, -1]],
+  Anterior: [[0, 1, 0], [0, 1, 0]], Posterior: [[0, -1, 0], [0, -1, 0]],
+};
+let view = 'Lateral';
+function scene(eye, up, zoom) {
+  eye = eye.map(v => v * zoom);
+  const ax = {visible: false, showspikes: false};
+  return {xaxis: ax, yaxis: ax, zaxis: ax, aspectmode: 'data', bgcolor: 'rgba(0,0,0,0)',
+    camera: {eye: {x: eye[0], y: eye[1], z: eye[2]}, up, center: {x: 0, y: 0, z: 0}}, dragmode: 'orbit'};
+}
+function layout() {
+  const narrow = brain.clientWidth < 560, up = (view === 'Dorsal' || view === 'Ventral') ? {x: 0, y: 1, z: 0} : {x: 0, y: 0, z: 1};
+  const [a, b] = CAM[view];
+  // Plotly scales the scene with its height, so a narrow box would crop the long
+  // anterior-posterior axis: the camera distance grows with height / width.
+  const sw = narrow ? brain.clientWidth : brain.clientWidth / 2, sh = narrow ? brain.clientHeight / 2 : brain.clientHeight;
+  const zoom = Math.max(1.9, 1.9 * sh / Math.max(sw, 1));
+  return {margin: {l: 0, r: 0, t: 0, b: 0}, paper_bgcolor: 'rgba(0,0,0,0)', showlegend: false,
+    scene: {...scene(a, up, zoom), domain: narrow ? {x: [0, 1], y: [.5, 1]} : {x: [0, .5], y: [0, 1]}},
+    scene2: {...scene(b, up, zoom), domain: narrow ? {x: [0, 1], y: [0, .5]} : {x: [.5, 1], y: [0, 1]}},
+    annotations: [['Left', narrow ? .02 : .02, narrow ? .97 : .97], ['Right', narrow ? .02 : .52, narrow ? .47 : .97]].map(([t, x, y]) =>
+      ({text: t, x, y, xref: 'paper', yref: 'paper', showarrow: false, xanchor: 'left', font: {size: 13, color: css('--mut') || '#777'}}))};
+}
+const LIGHT = {ambient: .55, diffuse: .75, specular: .06, roughness: .9, fresnel: .05};
+
+function traces() {
+  const e = E[state.e], vals = values(e, state.t, state.m);
+  return H.map((h, i) => {
+    const [x, y, z] = split(coords(h, e));
+    return {type: 'mesh3d', x, y, z, i: h.I, j: h.J, k: h.K, vertexcolor: colours(h, vals, state.m),
+      flatshading: false, lighting: LIGHT, lightposition: {x: 100, y: 200, z: 150}, hoverinfo: 'none', scene: i ? 'scene2' : 'scene'};
+  });
+}
+
+function nearestVertex(h, p) {
+  const c = coords(h, E[state.e]);
+  if (Number.isInteger(p.pointNumber) && p.pointNumber < h.nv) return p.pointNumber;
+  let best = 0, bd = Infinity;
+  for (let i = 0; i < h.nv; i++) { const d = (c[3 * i] - p.x) ** 2 + (c[3 * i + 1] - p.y) ** 2 + (c[3 * i + 2] - p.z) ** 2; if (d < bd) { bd = d; best = i; } }
+  return best;
+}
+function regionAt(ev) {
+  const p = ev.points && ev.points[0]; if (!p) return -1;
+  const h = H[p.curveNumber || 0], v = nearestVertex(h, p);
+  return P.mapping === 'vertex' ? v + (h.name === 'rh' ? H[0].nv : 0) : h.labels[v];
+}
+
+// ---- side panel -----------------------------------------------------------------
+function seg(el, items, key, onPick) {
+  el.innerHTML = '';
+  for (const it of items) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = it.label;
+    b.setAttribute('aria-pressed', String(state[key] === it.id));
+    b.onclick = () => { state[key] = it.id; [...el.children].forEach(c => c.setAttribute('aria-pressed', String(c === b))); onPick(); };
+    el.appendChild(b);
+  }
+}
+const SURF_LABEL = {pial: 'Pial', inflated: 'Inflated', white: 'White'};
+
+function timeLabel(e) {
+  const g = e.grid[state.t];
+  if (e.axis === 'aligned') return {main: `t̃ = ${g.toFixed(2)}`, sub: 'aligned disease time'};
+  const extra = e.aligned_grid ? `t̃ = ${e.aligned_grid[state.t].toFixed(2)}` : '';
+  return {main: `${g.toFixed(2)} y`, sub: `since baseline${extra ? ', ' + extra : ''}`};
+}
+
+function renderInfo() {
+  const e = E[state.e], tl = timeLabel(e), last = e.obs_times ? e.obs_times[e.obs_times.length - 1] : null;
+  $('tval').innerHTML = ''; $('tval').append(tl.main); const s = document.createElement('small'); s.textContent = tl.sub; $('tval').append(s);
+  $('thint').textContent = e.axis === 'aligned' ? `Mean predicted thickness of ${e.n} subjects, binned by their aligned time τ + γ·t.`
+    : last != null ? (e.grid[state.t] > last + 1e-6 ? 'Beyond the last scan: pure extrapolation.' : 'Within the observed follow-up.') : `Mean of ${e.n} subjects.`;
+  const rows = [];
+  if (e.kind === 'subject') {
+    rows.push(['Age at baseline', `${e.age.toFixed(0)} y`], ['Sex', e.sex ? 'Male' : 'Female'],
+      ['Onset shift τ', e.tau.toFixed(2)], ['Progression speed γ', e.gamma.toFixed(2)],
+      ['Scans used / held out', `${e.is_target.filter(x => !x).length} / ${e.is_target.filter(x => x).length}`]);
+    if (e.err) rows.push(['Mean |error| at held-out scan', fmt(e.err.reduce((a, b) => a + b, 0) / D, P.units)]);
+  } else rows.push(['Subjects', String(e.n)]);
+  const dl = $('facts'); dl.innerHTML = '';
+  for (const [k, v] of rows) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); }
+  const meas = MEASURES.find(m => m.id === state.m), [lo, hi] = LIM[state.m];
+  const st = []; for (let i = 0; i <= 10; i++) { let x = i / 10; const c = ramp(meas.map, meas.reverse ? 1 - x : x); st.push(`rgb(${c.map(v => v | 0)}) ${i * 10}%`); }
+  $('cgrad').style.background = `linear-gradient(90deg,${st.join(',')})`;
+  $('cmin').textContent = fmt(lo, meas.unit) + (meas.div ? ' thinning' : '');
+  $('cmax').textContent = fmt(hi, meas.unit) + (meas.div ? ' thickening' : '');
+}
+
+function renderChart() {
+  const e = E[state.e], r = state.region;
+  const ink = css('--ink') || '#222', mut = css('--mut') || '#777', line = css('--line') || '#ddd';
+  $('rtitle').textContent = r == null ? 'Region trajectory: click the brain' : P.region_names[r];
+  const tr = [];
+  if (r != null) {
+    tr.push({x: e.grid, y: e.traj.map(v => v[r]), mode: 'lines', line: {color: ink, width: 2}, name: 'Forecast', hovertemplate: '%{y:.3f}<extra>forecast</extra>'});
+    if (e.obs) {
+      const ctx = e.obs_times.map((t, i) => i).filter(i => !e.is_target[i]), tgt = e.obs_times.map((t, i) => i).filter(i => e.is_target[i]);
+      tr.push({x: ctx.map(i => e.obs_times[i]), y: ctx.map(i => e.obs[i][r]), mode: 'markers', marker: {size: 9, color: ink}, name: 'Observed (input)', hovertemplate: '%{y:.3f}<extra>observed</extra>'});
+      tr.push({x: tgt.map(i => e.obs_times[i]), y: tgt.map(i => e.obs[i][r]), mode: 'markers', marker: {size: 10, color: 'rgba(0,0,0,0)', line: {color: css('--thin') || '#e0452b', width: 2}}, name: 'Held-out scan', hovertemplate: '%{y:.3f}<extra>held out</extra>'});
+    }
+  }
+  const x = e.grid[state.t];
+  Plotly.react('chart', tr, {
+    margin: {l: 44, r: 8, t: 6, b: 34}, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', showlegend: false,
+    font: {family: 'IBM Plex Sans, system-ui, sans-serif', size: 12, color: mut},
+    xaxis: {title: {text: e.axis === 'aligned' ? 'aligned time t̃' : 'years since baseline', font: {size: 12}}, gridcolor: line, zeroline: false},
+    yaxis: {title: {text: P.units, font: {size: 12}}, gridcolor: line, zeroline: false},
+    shapes: [{type: 'line', x0: x, x1: x, yref: 'paper', y0: 0, y1: 1, line: {color: mut, width: 1, dash: 'dot'}}],
+  }, {displayModeBar: false, responsive: true});
+}
+
+let ready = false;
+function update(full) {
+  const e = E[state.e];
+  if (!ready || full) { Plotly.react(brain, traces(), layout(), {displaylogo: false, responsive: true, modeBarButtonsToRemove: ['toImage']}); ready = true; }
+  else {
+    const vals = values(e, state.t, state.m), u = {vertexcolor: H.map(h => colours(h, vals, state.m))};
+    if (state.k) { const xyz = H.map(h => split(coords(h, e))); u.x = xyz.map(a => a[0]); u.y = xyz.map(a => a[1]); u.z = xyz.map(a => a[2]); }
+    Plotly.restyle(brain, u, [0, 1]);
+  }
+  renderInfo(); renderChart();
+}
+
+// ---- wiring ---------------------------------------------------------------------
+const sel = $('entry');
+E.forEach((e, i) => { const o = document.createElement('option'); o.value = i; o.textContent = e.label; sel.appendChild(o); });
+$('note').textContent = P.note || '';
+const tIn = $('t');
+let first = true;
+function setEntry(i) {
+  state.e = i; const e = E[i];
+  tIn.max = e.grid.length - 1; state.t = first ? Math.floor((e.grid.length - 1) / 2) : Math.min(state.t, e.grid.length - 1); first = false;
+  if (!e.err && state.m === 'err') state.m = 'thick';
+  seg($('measure'), MEASURES.filter(m => !m.static || e.err), 'm', () => update(false));
+  tIn.value = state.t; update(true);
+}
+sel.onchange = () => setEntry(+sel.value);
+tIn.oninput = () => { state.t = +tIn.value; update(false); };
+seg($('surface'), P.mesh.surfaces.map(s => ({id: s, label: SURF_LABEL[s] || s})), 's', () => update(true));
+$('k').oninput = () => { const was = state.k; state.k = +$('k').value; $('kval').textContent = state.k; update(!was !== !state.k); };
+for (const v of Object.keys(CAM)) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = v; b.setAttribute('aria-pressed', String(v === view));
+  b.onclick = () => { view = v; [...$('views').children].forEach(c => c.setAttribute('aria-pressed', String(c === b))); Plotly.relayout(brain, layout()); };
+  $('views').appendChild(b);
+}
+let timer = null;
+$('play').onclick = () => {
+  if (timer) { clearInterval(timer); timer = null; $('play').textContent = '▶'; return; }
+  if (state.t >= +tIn.max) state.t = 0;
+  $('play').textContent = '❚❚';
+  timer = setInterval(() => {
+    if (state.t >= +tIn.max) { clearInterval(timer); timer = null; $('play').textContent = '▶'; return; }
+    state.t++; tIn.value = state.t; update(false);
+  }, 140);
+};
+
+function boot() {
+  if (!window.Plotly) { brain.querySelector('.wait').textContent = 'Plotly could not be loaded (offline?). Re-export with --inline-js.'; return; }
+  brain.innerHTML = '';
+  setEntry(0);
+  brain.on('plotly_hover', ev => {
+    const r = regionAt(ev);
+    if (r < 0) { $('hover').textContent = 'Medial wall (no CNODE feature)'; return; }
+    const e = E[state.e], v = values(e, state.t, 'thick')[r], d = values(e, state.t, 'dmm')[r];
+    $('hover').innerHTML = ''; const b = document.createElement('b'); b.textContent = P.region_names[r];
+    $('hover').append(b, ` ${fmt(v, P.units)}, ${d >= 0 ? '+' : ''}${fmt(d, P.units)} since baseline`);
+  });
+  brain.on('plotly_click', ev => { const r = regionAt(ev); if (r >= 0) { state.region = r; renderChart(); } });
+  const ro = new ResizeObserver(() => { if (ready) Plotly.relayout(brain, layout()); });
+  ro.observe(brain);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { Plotly.relayout(brain, layout()); renderChart(); });
+}
+state.region = P.default_region ?? null;
+boot();
+}
+</script>

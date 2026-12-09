@@ -1,0 +1,32 @@
+aparc_fsa5_dk68.npz
+-------------------
+Per-vertex Desikan-Killiany labels on the fsaverage5 surface (10242 vertices per
+hemisphere), re-indexed to the 68 CNODE features (lh: 0-33, rh: 34-67, -1 = medial
+wall / corpus callosum) in the order of cnode.data.freesurfer.DK_REGIONS.
+
+Derived from `enigmatoolbox/datasets/parcellations/aparc_fsa5.csv` of the ENIGMA Toolbox
+(https://github.com/MICA-MNI/ENIGMA), distributed under the BSD 3-Clause License:
+
+  Copyright (c) 2020, saratheriver. All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without modification, are
+  permitted provided that the following conditions are met:
+  1. Redistributions of source code must retain the above copyright notice, this list of
+     conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright notice, this list
+     of conditions and the following disclaimer in the documentation and/or other
+     materials provided with the distribution.
+  3. Neither the name of the copyright holder nor the names of its contributors may be
+     used to endorse or promote products derived from this software without specific
+     prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY
+  EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+  CONTRIBUTORS BE LIABLE FOR ANY DAMAGES ARISING IN ANY WAY OUT OF THE USE OF THIS
+  SOFTWARE.
+
+Reference: Larivière S. et al. The ENIGMA Toolbox: multiscale neural contextualization
+of multisite neuroimaging datasets. Nature Methods 18, 698-700 (2021).
+
+The fsaverage5 surfaces themselves are not shipped; they are loaded from nilearn or from a
+FreeSurfer installation ($FREESURFER_HOME/subjects/fsaverage5).

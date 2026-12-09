@@ -65,12 +65,23 @@ class Normalizer:
         self.m_sd = np.array([M[:, 0].std() + eps, 1.0], np.float32)
         return self
 
+    @classmethod
+    def from_state(cls, state: Dict) -> "Normalizer":
+        """Rebuild a fitted normaliser from ``Normalizer.__dict__`` (as stored in checkpoints)."""
+        obj = cls()
+        obj.__dict__.update({k: np.asarray(v, np.float32) for k, v in state.items()})
+        return obj
+
     def transform(self, subjects: Sequence[Subject]) -> List[Subject]:
         return [Subject(s.sid, s.times.copy(),
                         ((s.X - self.x_mu) / self.x_sd).astype(np.float32),
                         ((s.C - self.c_mu) / self.c_sd).astype(np.float32),
                         ((s.M - self.m_mu) / self.m_sd).astype(np.float32))
                 for s in subjects]
+
+    def inverse_x(self, x: np.ndarray) -> np.ndarray:
+        """Map z-scored shape features back to the original unit (mm of thickness)."""
+        return x * self.x_sd + self.x_mu
 
 
 class LongitudinalDataset(Dataset):
